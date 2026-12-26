@@ -1,162 +1,154 @@
-"""Fetch Anolis occurrence records for Guadeloupe from GBIF → GeoJSON.
+"""Every anole on record in Guadeloupe, from GBIF, sorted by island.
 
-Writes docs/data/occurrences.geojson for the Leaflet map.
+Writes two files:
+  docs/data/occurrences.geojson   for the flat map (map.html)
+  docs/data/lizards.json          the same records, packed small, for the 3D map
+
+Names are messy: until recently most of these lizards were all filed as Anolis marmoratus.
+So each record gets its lizard from three things, in this order:
+  1. a name that already says so (terraealtae, or the old "marmoratus chrysops", and so on)
+  2. the island written on the label
+  3. the island the pin is on
+Nothing is deleted. Records with a doubtful pin are flagged so the maps can show them hollow.
+
+  python src/fetch_occurrences.py               fetch and write
+  python src/fetch_occurrences.py --from x.json  use a saved download instead
 """
 from __future__ import annotations
 
+import collections
 import json
-import math
+import re
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
-
 GBIF = "https://api.gbif.org/v1"
-OUT = Path(__file__).resolve().parents[1] / "docs" / "data" / "occurrences.geojson"
+DATA = Path(__file__).resolve().parents[1] / "docs" / "data"
+BOX = "POLYGON((-61.95 15.75,-60.90 15.75,-60.90 16.60,-61.95 16.60,-61.95 15.75))"
 
-# Island species first, catch-all A. marmoratus LAST: a record filed under an old
-# subspecies name (e.g. A. marmoratus desiradei) can match both taxa, and dedup keeps
-# the first hit — so the specific islet species should win.
-TAXA = [
-    "Anolis ferreus",
-    "Anolis terraealtae",
-    "Anolis kahouannensis",
-    "Anolis chrysops",
-    "Anolis desiradei",
-    "Anolis marmoratus",
-]
-
-# Guadeloupe archipelago bounding box (lon/lat), incl. Marie-Galante, Les Saintes, La Désirade
-BBOX_WKT = "POLYGON((-61.90 15.80,-60.95 15.80,-60.95 16.55,-61.90 16.55,-61.90 15.80))"
-PAGE = 300
-MAX_PER_TAXON = 5000
-
-# ── Quality flags ────────────────────────────────────────────────────────────
-# Records are flagged, never deleted, so the map can show what was set aside.
-# 1. "centroid": GBIF records with no real locality often get parked on the
-#    Guadeloupe centroid near Pointe-à-Pitre (16.20 N, 61.54 W).
-# 2. "off-island": each islet species is endemic to one place. A record far
-#    from home is a georeferencing error, e.g. Petite Terre and Les Saintes
-#    BOTH have islands named Terre-de-Haut and Terre-de-Bas, and some
-#    A. chrysops (Petite Terre) records were placed on Les Saintes.
-CENTROID = (16.20, -61.54)
-HOME = {  # species: (lat, lon, radius_km)
-    "Anolis ferreus":       (15.94, -61.27, 15),   # Marie-Galante
-    "Anolis terraealtae":   (15.865, -61.60, 8),   # Les Saintes
-    "Anolis desiradei":     (16.315, -61.05, 8),   # La Désirade
-    "Anolis chrysops":      (16.175, -61.115, 3),  # Îles de la Petite Terre
-    "Anolis kahouannensis": (16.38, -61.765, 5),   # Îlet à Kahouanne + Tête à l'Anglais
+SPECIES = ["marmoratus", "kahouannensis", "terraealtae", "ferreus", "chrysops", "desiradei"]  # order matters: the 3D map reads positions
+# Boxes drawn through open water, so each one holds a whole island and no other (west, south, east, north)
+ISLANDS = {
+    "kahouannensis": [(-61.795, 16.355, -61.768, 16.375), (-61.769, 16.377, -61.760, 16.386)],  # Kahouanne; Tete a l'Anglais
+    "terraealtae": [(-61.70, 15.80, -61.50, 15.905)],    # Les Saintes
+    "ferreus": [(-61.36, 15.85, -61.17, 16.03)],         # Marie-Galante
+    "chrysops": [(-61.15, 16.14, -61.08, 16.20)],        # Petite Terre
+    "desiradei": [(-61.11, 16.28, -60.95, 16.37)],       # La Desirade
 }
+# What a label says when it means one of the small islands. "Terre-de-Haut" alone is no help: Les Saintes and Petite Terre
+# both have one. "La Desirade" alone isn't either: Petite Terre belongs to that commune.
+LABELS = [("chrysops", r"petite[ -]terre"), ("terraealtae", r"\b(les|îles? des|iles? des) saintes\b"),
+          ("ferreus", r"marie[ -]?galante"), ("kahouannensis", r"kahouann?e")]
+NAMES = {"kahouannensis": "kahouannensis", "chrysops": "chrysops", "desiradei": "desiradei", "terraealtae": "terraealtae",
+         "terrae-altae": "terraealtae", "caryae": "terraealtae", "ferreus": "ferreus"}
+MAIN = ("marmoratus", "speciosus", "inornatus", "girafus", "setosus", "alliaceus")
+QA = {0: None, 1: "stand-in", 2: "wrong-island", 3: "blurred", 4: "rough"}
+KIND = {"HUMAN_OBSERVATION": "H", "PRESERVED_SPECIMEN": "P", "MACHINE_OBSERVATION": "M", "OCCURRENCE": "O",
+        "MATERIAL_CITATION": "C", "MATERIAL_SAMPLE": "S"}
 
 
-def km_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    return 111.2 * math.hypot(lat1 - lat2, (lon1 - lon2) * math.cos(math.radians((lat1 + lat2) / 2)))
+def island(lon: float, lat: float) -> str:
+    for name, boxes in ISLANDS.items():
+        if any(w <= lon <= e and s <= lat <= n for w, s, e, n in boxes):
+            return name
+    return "marmoratus"
 
 
-def qa_flag(taxon: str, lat: float, lon: float) -> str | None:
-    if abs(lat - CENTROID[0]) < 0.006 and abs(lon - CENTROID[1]) < 0.006:
-        return "centroid"
-    if taxon in HOME:
-        hlat, hlon, r = HOME[taxon]
-        if km_between(lat, lon, hlat, hlon) > r:
-            return "off-island"
+def named(sci: str) -> str | None:
+    """The lizard this name means, 'marmoratus' for the catch-all, None for anything that isn't one of the six."""
+    s = sci.lower()
+    if " x " in s and "desiradei" in s:
+        return "marmoratus"                              # a cross; leave it with the catch-all
+    for word, sp in NAMES.items():
+        if word in s:
+            return sp
+    return "marmoratus" if any(w in s for w in MAIN) else None
+
+
+def label(rec: dict) -> str | None:
+    text = f"{rec.get('locality') or ''} {rec.get('verbatimLocality') or ''}".lower()
+    for sp, words in LABELS:
+        if re.search(words, text):
+            return sp
     return None
 
 
-def match_taxon(name: str) -> int | None:
-    r = requests.get(f"{GBIF}/species/match", params={"name": name, "strict": "true"}, timeout=30)
-    r.raise_for_status()
-    js = r.json()
-    if js.get("matchType") == "NONE":
-        print(f"  ⚠ no GBIF match for {name}")
+def sort_out(rec: dict) -> tuple[str, int] | None:
+    name = named(rec.get("scientificName") or "")
+    if name is None:
         return None
-    return js.get("usageKey")
+    lon, lat, rough = rec["decimalLongitude"], rec["decimalLatitude"], rec.get("coordinateUncertaintyInMeters") or 0
+    here, said = island(lon, lat), label(rec)
+    blurred = "at the request" in (rec.get("informationWithheld") or "") or "floutage" in (rec.get("informationWithheld") or "")
+    standin = abs(lat - 16.198) < 0.006 and abs(lon + 61.540) < 0.006
+    sp = name if name != "marmoratus" else said or (here if not (blurred or standin or rough >= 10000) else name)
+    if standin:
+        return sp, 1
+    if blurred:
+        return sp, 3
+    if here != sp:
+        return sp, 2
+    return sp, 4 if rough >= 10000 else 0
 
 
-def fetch_occurrences(taxon_key: int):
-    offset = 0
-    while offset < MAX_PER_TAXON:
-        r = requests.get(
-            f"{GBIF}/occurrence/search",
-            params={
-                "taxonKey": taxon_key,
-                "geometry": BBOX_WKT,
-                "hasCoordinate": "true",
-                "hasGeospatialIssue": "false",
-                "limit": PAGE,
-                "offset": offset,
-            },
-            timeout=60,
-        )
-        r.raise_for_status()
-        js = r.json()
-        yield from js.get("results", [])
-        if js.get("endOfRecords", True):
-            break
-        offset += PAGE
+def fetch() -> list[dict]:
+    import requests
+
+    def get(path, **q):
+        for k in range(5):
+            try:
+                r = requests.get(f"{GBIF}/{path}", params=q, timeout=90)
+                r.raise_for_status()
+                return r.json()
+            except Exception as e:  # noqa: BLE001
+                err = e
+                time.sleep(3 + 5 * k)
+        raise err
+
+    m = get("species/match", name="Anolis", rank="GENUS", **{"class": "Reptilia"})
+    assert m.get("rank") == "GENUS" and m.get("genus") == "Anolis", m
+    out, offset = {}, 0
+    while True:
+        j = get("occurrence/search", taxonKey=m["usageKey"], geometry=BOX, hasCoordinate="true", limit=300, offset=offset)
+        for r in j["results"]:
+            out[r["key"]] = r
+        offset += 300
+        if j.get("endOfRecords", True):
+            return list(out.values())
         time.sleep(0.3)
 
 
-def to_feature(rec: dict, query_name: str) -> dict:
-    return {
-        "type": "Feature",
-        "geometry": {"type": "Point", "coordinates": [rec["decimalLongitude"], rec["decimalLatitude"]]},
-        "properties": {
-            "taxon": query_name,
-            "scientificName": rec.get("scientificName"),
-            "date": rec.get("eventDate", "")[:10] or None,
-            "basis": rec.get("basisOfRecord"),
-            "dataset": rec.get("datasetName") or rec.get("publisher"),
-            "gbifID": rec.get("gbifID") or rec.get("key"),
-            "qa": qa_flag(query_name, rec["decimalLatitude"], rec["decimalLongitude"]),
-        },
-    }
-
-
-def write(features: list[dict]) -> None:
-    flagged = {}
-    for f in features:
-        if f["properties"].get("qa"):
-            flagged[f["properties"]["qa"]] = flagged.get(f["properties"]["qa"], 0) + 1
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({
-        "type": "FeatureCollection",
-        "metadata": {"source": "GBIF", "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                     "flagged": flagged},
-        "features": features,
-    }))
-    print(f"✓ wrote {len(features)} features, flagged {flagged} → {OUT.relative_to(OUT.parents[2])}")
-
-
-def reflag() -> None:
-    """Re-apply quality flags to the existing file without refetching."""
-    gj = json.loads(OUT.read_text())
-    for f in gj["features"]:
-        lon, lat = f["geometry"]["coordinates"]
-        f["properties"]["qa"] = qa_flag(f["properties"]["taxon"], lat, lon)
-    write(gj["features"])
-
-
 def main() -> None:
-    features, seen = [], set()
-    for name in TAXA:
-        key = match_taxon(name)
-        if key is None:
+    if "--from" in sys.argv:
+        recs = [r for r in json.loads(Path(sys.argv[sys.argv.index("--from") + 1]).read_text())["records"] if r.get("decimalLatitude") is not None]
+    else:
+        recs = fetch()
+    rows, feats, names, left = [], [], {}, 0
+    for r in sorted(recs, key=lambda r: r["key"]):
+        got = sort_out(r)
+        if got is None:
+            left += 1
             continue
-        n = 0
-        for rec in fetch_occurrences(key):
-            gid = rec.get("key")
-            if gid in seen:
-                continue
-            seen.add(gid)
-            features.append(to_feature(rec, name))
-            n += 1
-        print(f"  {name:<24} taxonKey={key:<10} {n:>5} records")
-
-    write(features)
+        sp, qa = got
+        sci = re.sub(r"\s+\(?[A-ZÉ][\w&.,é\- ]*\d{4}\)?$", "", r.get("scientificName") or "")   # drop the author and year
+        lon, lat = round(r["decimalLongitude"], 5), round(r["decimalLatitude"], 5)
+        gid = str(r.get("gbifID") or r["key"])
+        rows.append([lon, lat, SPECIES.index(sp), qa, r.get("year") or 0, KIND.get(r.get("basisOfRecord"), "O"), names.setdefault(sci, len(names)), int(gid)])
+        feats.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {
+            "taxon": f"Anolis {sp}", "scientificName": sci, "date": (r.get("eventDate") or "")[:10] or None, "basis": r.get("basisOfRecord"),
+            "dataset": r.get("institutionCode"), "gbifID": gid, "qa": QA[qa]}})
+    if len(rows) < 2500:
+        sys.exit(f"only {len(rows)} records came back; keeping last week's files")
+    n = collections.Counter(SPECIES[x[2]] for x in rows)
+    flags = collections.Counter(QA[x[3]] for x in rows if x[3])
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / "lizards.json").write_text(json.dumps({"updated": now, "left": left, "n": n, "flags": flags, "names": list(names), "r": rows}, separators=(",", ":"), ensure_ascii=False))
+    (DATA / "occurrences.geojson").write_text(json.dumps({"type": "FeatureCollection", "metadata": {"source": "GBIF", "updated": now, "flagged": flags}, "features": feats}, separators=(",", ":"), ensure_ascii=False))
+    print(len(rows), "records", dict(n), "flagged", dict(flags), "left out", left)
 
 
 if __name__ == "__main__":
-    reflag() if "--reflag" in sys.argv else main()
+    main()

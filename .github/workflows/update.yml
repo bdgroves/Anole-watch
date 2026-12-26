@@ -21,6 +21,7 @@ jobs:
         run: |
           git config user.name "anole-watch-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add docs/data/occurrences.geojson
+          git add docs/data/occurrences.geojson docs/data/lizards.json
           git diff --cached --quiet || git commit -m "data: weekly GBIF refresh"
+          git pull --rebase
           git push

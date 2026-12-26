@@ -1,127 +1,72 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ANOLE-WATCH</title>
+<title>Every Anole on Record in Guadeloupe: the Flat Map</title>
+<meta name="description" content="Three thousand anole records across Guadeloupe, sorted by island and refreshed every week, over aerial photos sharp enough to see the trees.">
+<meta name="theme-color" content="#0b1a1c">
+<link rel="canonical" href="https://brooksgroves.com/Anole-watch/map.html">
+<meta property="og:title" content="Every Anole on Record in Guadeloupe">
+<meta property="og:description" content="Three thousand anole records, sorted by island and refreshed every week.">
+<meta property="og:image" content="https://brooksgroves.com/Anole-watch/og.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦎</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Figtree:ital,wght@0,400;0,500;0,650;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root {
-    --navy: #0b1622; --panel: #111f2e; --line: #1e3246;
-    --teal: #2dd4bf; --text: #d7e3ee; --muted: #7f95aa;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--navy); color: var(--text);
-    font: 14px/1.5 -apple-system, "Segoe UI", Inter, sans-serif; }
-  #app { display: grid; grid-template-columns: 320px 1fr; height: 100%; }
-  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 20px; overflow-y: auto; }
-  h1 { margin: 0; font-size: 20px; letter-spacing: .08em; color: var(--teal); }
-  .sub { color: var(--muted); margin: 4px 0 18px; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 20px 0 8px; }
-  .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; user-select: none; }
-  .row.off { opacity: .35; }
-  .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1px solid #0006; }
-  .row em { flex: 1; }
-  .count { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .note { color: var(--muted); font-size: 12px; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 12px; }
-  #map { height: 100%; background: var(--navy); }
-  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); }
-  .leaflet-popup-content a { color: var(--teal); }
-  @media (max-width: 720px) {
-    #app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; }
-    aside { border-right: 0; border-bottom: 1px solid var(--line); }
-  }
+:root{color-scheme:dark;--ink:#0b1a1c;--shell:#f8f6e8;--soft:#cfdcd8;--lime:#d3ee3f;--line:#ffffff2e}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--ink);color:var(--shell);font:16px/1.45 "Figtree","Avenir Next",system-ui,sans-serif}
+a{color:var(--lime)}:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+#app{display:grid;grid-template-columns:350px minmax(0,1fr);height:100%}
+aside{padding:22px 22px 28px;overflow-y:auto}
+h1{font:700 32px/1.03 "Fraunces",Georgia,serif;letter-spacing:-.015em;margin:14px 0 8px;text-wrap:balance}aside p{margin:0 0 12px;color:var(--soft)}
+.go{display:inline-flex;align-items:center;min-height:46px;padding:6px 20px;border-radius:999px;background:var(--lime);color:#1a2205;font-weight:650;text-decoration:none;margin:2px 0 16px}
+#legend{border-top:1px solid var(--line);margin-bottom:14px}#legend button{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:11px;align-items:center;width:100%;min-height:46px;padding:6px 2px;background:none;border:0;border-bottom:1px solid #ffffff17;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#legend button:hover b{color:var(--lime)}#legend button[aria-pressed=false]{opacity:.45}#legend i.d{width:13px;height:13px;border-radius:50%}#legend b{display:block;font-weight:500;line-height:1.2}#legend em{color:var(--soft);font-size:14px}#legend .n{color:var(--soft);font-variant-numeric:tabular-nums}
+#status{font-size:14.5px}
+#map{height:100%;background:#0c2d45}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0b1a1cf5;color:var(--shell)}.leaflet-popup-content{font:15px/1.4 "Figtree",system-ui,sans-serif;margin:12px 16px}.leaflet-popup-content b,.leaflet-popup-content span{display:block}.leaflet-popup-content span{color:var(--soft);margin:2px 0 6px}.leaflet-container a{color:var(--lime)}.leaflet-control-attribution{background:#0b1a1ccc!important;color:var(--soft)}.leaflet-control-layers,.leaflet-bar a{background:#0b1a1c!important;color:var(--shell)!important;border-color:var(--line)!important}
+.isl{color:#fff;font:500 14px/1 "Figtree",system-ui,sans-serif;white-space:nowrap;text-shadow:0 0 4px #000,0 1px 8px #000;transform:translate(-50%,-50%);position:absolute}
+@media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto}#map{order:-1}aside{overflow:visible}}
 </style>
 </head>
 <body>
 <div id="app">
-  <aside>
-    <h1>🦎 ANOLE-WATCH</h1>
-    <div class="sub">Anolis marmoratus complex · Guadeloupe archipelago</div>
-    <a href="index.html" style="color:var(--teal);font-size:12px">← Read the story: Six islands, six lizards</a>
-    <a href="https://brooksgroves.com/" style="display:block;margin-top:4px;color:var(--teal);font-size:12px;opacity:.8">← brooksgroves.com</a>
-    <h2>Species (click to toggle)</h2>
-    <div id="legend"></div>
-    <div class="note" id="status">Loading occurrences…</div>
-    <div class="note">Hollow dashed circles are records set aside by quality checks: parked on the island centroid, or outside the species' home island. Counts exclude them.</div>
-    <div class="note">Occurrence data: <a style="color:var(--teal)" href="https://www.gbif.org">GBIF</a>, refreshed weekly by GitHub Actions. Sentinel-2 habitat layer coming soon.</div>
-  </aside>
-  <div id="map"></div>
+<aside>
+  <a href="https://brooksgroves.com/">← Brooks Groves</a>
+  <h1>Every anole on record in Guadeloupe</h1>
+  <p id="lead">Loading the lizards…</p>
+  <a class="go" href="./">Fly it in 3D</a>
+  <div id="legend"></div>
+  <p>Hollow rings have a doubtful spot. Some were pinned on the wrong island, some are lines from a species list, parked on a stand-in for “somewhere in Guadeloupe,” some are rough, and some were blurred on purpose by the person who saw the lizard.</p>
+  <p>Older records were nearly all filed as one lizard, <i>Anolis marmoratus</i>. I sorted those by the island on the label, or the island under the pin.</p>
+  <p id="status"></p>
+  <p><a href="https://brooksgroves.com/blog/six-islands-six-lizards.html">Read the story</a></p>
+</aside>
+<div id="map" role="application" aria-label="Map of anole records in Guadeloupe"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const COLORS = {
-  "Anolis marmoratus":    "#2dd4bf",
-  "Anolis ferreus":       "#f59e0b",
-  "Anolis terraealtae":   "#a78bfa",
-  "Anolis kahouannensis": "#f472b6",
-  "Anolis chrysops":      "#facc15",
-  "Anolis desiradei":     "#60a5fa",
-};
-const ISLETS = [
-  ["Basse-Terre", 16.05, -61.68], ["Grande-Terre", 16.33, -61.45],
-  ["Marie-Galante", 15.93, -61.26], ["Les Saintes", 15.86, -61.61],
-  ["La Désirade", 16.31, -61.07], ["Petite Terre", 16.17, -61.12],
-  ["Îlet Kahouanne", 16.36, -61.78],
-];
-
-const map = L.map("map", { zoomControl: true }).setView([16.15, -61.4], 10);
-// Dark basemap: Esri Dark Gray Canvas (no API key needed; CARTO tiles now require one)
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-  attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxNativeZoom: 16, maxZoom: 19,
-}).addTo(map);
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxNativeZoom: 16, maxZoom: 19 }).addTo(map);
-
-ISLETS.forEach(([name, lat, lon]) =>
-  L.marker([lat, lon], { icon: L.divIcon({ className: "", html:
-    `<div style="color:#7f95aa;font-size:11px;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase">${name}</div>` }) })
-   .addTo(map));
-
-const groups = {};
-const hidden = new Set();
-
-function drawLegend(counts) {
-  const el = document.getElementById("legend");
-  el.innerHTML = "";
-  Object.entries(COLORS).forEach(([sp, c]) => {
-    const row = document.createElement("div");
-    row.className = "row" + (hidden.has(sp) ? " off" : "");
-    row.innerHTML = `<span class="dot" style="background:${c}"></span><em>${sp.replace("Anolis", "A.")}</em><span class="count">${counts[sp] || 0}</span>`;
-    row.onclick = () => {
-      hidden.has(sp) ? hidden.delete(sp) : hidden.add(sp);
-      if (groups[sp]) hidden.has(sp) ? map.removeLayer(groups[sp]) : groups[sp].addTo(map);
-      drawLegend(counts);
-    };
-    el.appendChild(row);
+var SP = [['marmoratus', 'Guadeloupe anole', '#4fe08a', [16.17, -61.58, 10]], ['kahouannensis', 'Kahouanne anole', '#d8f23c', [16.3665, -61.777, 16]], ['terraealtae', 'Les Saintes anole', '#ff9d3c', [15.862, -61.6, 13]], ['ferreus', 'Marie-Galante anole', '#7fc4ff', [15.94, -61.265, 12]], ['chrysops', 'Petite Terre anole', '#ffd84a', [16.1735, -61.112, 15]], ['desiradei', 'La Désirade anole', '#ff6a55', [16.316, -61.05, 13]]];
+var WHY = ['', 'The spot is a stand-in for “somewhere in Guadeloupe.”', 'Pinned on the wrong island. Les Saintes and Petite Terre both have a Terre-de-Haut, and the two got swapped.', 'Blurred on purpose by the person who saw it.', 'A rough spot, good to within 10 kilometers or worse.'];
+var KIND = { H: 'Seen by a person', P: 'Museum specimen', M: 'Photographed', O: 'Recorded', C: 'From a publication', S: 'Sampled' };
+var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+var map = L.map('map', { preferCanvas: true, zoomSnap: .5 }).fitBounds([[15.80, -61.83], [16.53, -60.97]]);
+var wmts = function (layer, fmt) { return 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM&LAYER=' + layer + '&FORMAT=' + fmt + '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}'; };
+var ign = 'Photos and maps © <a href="https://www.ign.fr/">IGN</a>';
+var photo = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }), L.tileLayer(wmts('ORTHOIMAGERY.ORTHOPHOTOS', 'image/jpeg'), { minZoom: 13.5, maxZoom: 20, maxNativeZoom: 19, attribution: ign })]).addTo(map);
+var plan = L.tileLayer(wmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', 'image/png'), { maxZoom: 20, maxNativeZoom: 19, attribution: ign });
+L.control.layers({ 'Aerial photos': photo, 'Plain map': plan }, null, { collapsed: false }).addTo(map); L.control.scale().addTo(map);
+[['Basse-Terre', 16.12, -61.68], ['Grande-Terre', 16.36, -61.43], ['Marie-Galante', 16.025, -61.27], ['Les Saintes', 15.905, -61.61], ['La Désirade', 16.345, -61.05], ['Petite Terre', 16.193, -61.11], ['Kahouanne', 16.3745, -61.79]].forEach(function (p) { L.marker([p[1], p[2]], { interactive: false, keyboard: false, icon: L.divIcon({ className: '', iconSize: [0, 0], html: '<div class="isl">' + p[0] + '</div>' }) }).addTo(map); });
+fetch('data/lizards.json').then(function (r) { return r.json(); }).then(function (j) {
+  var g = SP.map(function () { return L.layerGroup().addTo(map); }), rings = 0;
+  j.r.slice().sort(function (a, b) { return (b[3] > 0) - (a[3] > 0); }).forEach(function (r) {
+    var s = SP[r[2]], q = r[3], old = !q && j.names[r[6]].indexOf(s[0]) < 0; if (q) rings++;
+    L.circleMarker([r[1], r[0]], q ? { radius: 6, color: s[2], weight: 2, fillOpacity: .01 } : { radius: 5, color: '#0b1a1c', weight: 1, fillColor: s[2], fillOpacity: .95 }).bindPopup(function () { return '<b>' + s[1] + '</b><span>' + (q === 1 ? 'A line from France’s national species list' : KIND[r[5]] + (r[4] ? ', ' + r[4] : '')) + '. Filed as <i>' + esc(j.names[r[6]]) + '</i>.</span>' + (q ? '<span>' + WHY[q] + '</span>' : old ? '<span>That’s an old name. On this island it means this lizard.</span>' : '') + '<a href="https://www.gbif.org/occurrence/' + encodeURIComponent(r[7]) + '" target="_blank" rel="noopener">See the record</a>'; }).addTo(g[r[2]]);
   });
-}
-
-fetch("data/occurrences.geojson")
-  .then(r => r.json())
-  .then(gj => {
-    const counts = {};
-    gj.features.forEach(f => {
-      const sp = f.properties.taxon;
-      const flag = f.properties.qa;
-      if (!flag) counts[sp] = (counts[sp] || 0) + 1;
-      groups[sp] ??= L.layerGroup().addTo(map);
-      const [lon, lat] = f.geometry.coordinates;
-      const p = f.properties;
-      const FLAG = { centroid: "⚠ parked on the Guadeloupe centroid (no real locality)", "off-island": "⚠ outside this species' home island (likely georeferencing error)" };
-      L.circleMarker([lat, lon], flag
-        ? { radius: 4, color: COLORS[sp] || "#ccc", weight: 1.5, fill: false, opacity: .7, dashArray: "2 2" }
-        : { radius: 4, color: "#0b1622", weight: 1, fillColor: COLORS[sp] || "#ccc", fillOpacity: .85 }
-      ).bindPopup(`<b><i>${p.scientificName || sp}</i></b><br>${p.date || "date unknown"} · ${p.basis || ""}<br>${flag ? FLAG[flag] + "<br>" : ""}
-        <a href="https://www.gbif.org/occurrence/${p.gbifID}" target="_blank">GBIF record ↗</a>`)
-        .addTo(groups[sp]);
-    });
-    drawLegend(counts);
-    const upd = gj.metadata?.updated;
-    document.getElementById("status").textContent = gj.features.length
-      ? `${gj.features.length} records · updated ${upd ? upd.slice(0, 10) : "?"}`
-      : "No data yet — run the “Update occurrences” workflow in the Actions tab.";
-  })
-  .catch(() => { drawLegend({}); document.getElementById("status").textContent = "Couldn't load data/occurrences.geojson."; });
+  document.getElementById('lead').textContent = j.r.length.toLocaleString('en-US') + ' records, six lizards, one color each. Tap a name to show or hide it, tap a dot to see the record.';
+  document.getElementById('status').innerHTML = 'From <a href="https://www.gbif.org/">GBIF</a>, refreshed every Monday. Last update ' + new Date(j.updated).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) + '.';
+  SP.forEach(function (s, i) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'true'); b.innerHTML = '<i class="d" style="background:' + s[2] + '"></i><span><b>' + s[1] + '</b><em>Anolis ' + s[0] + '</em></span><span class="n">' + (j.n[s[0]] || 0).toLocaleString('en-US') + '</span>'; b.onclick = function () { var on = map.hasLayer(g[i]); on ? map.removeLayer(g[i]) : g[i].addTo(map); b.setAttribute('aria-pressed', String(!on)); }; document.getElementById('legend').appendChild(b); });
+}).catch(function () { document.getElementById('lead').textContent = 'The records did not load. Try again in a minute.'; });
 </script>
 <script src="https://brooksgroves.com/js/site-footer.js" defer></script>
 </body>
