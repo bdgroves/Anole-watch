@@ -1,0 +1,40 @@
+name: 3D map data
+
+# Downloads the open terrain, photos and seafloor for the 3D islands onto side branches. The site is untouched.
+on:
+  push: {branches: [map-work], paths: ["map3d/**", ".github/workflows/map-data.yml"]}
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: {group: map-data, cancel-in-progress: true}
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: misc, cmd: "python -u map3d/fetch_misc.py"}
+          - {name: near, cmd: "python -u map3d/fetch_ign.py kahouanne deshaies petiteterre"}
+          - {name: mid, cmd: "python -u map3d/fetch_ign.py desirade saintes soufriere"}
+          - {name: wide, cmd: "python -u map3d/fetch_ign.py mariegalante basseterre all"}
+          - {name: s2, cmd: "python -u map3d/fetch_s2.py"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy requests pillow rasterio scipy pyproj && mkdir -p data
+      - run: set -o pipefail; ${{ matrix.cmd }} 2>&1 | tee data/${{ matrix.name }}.log
+      - name: Push to a side branch
+        if: always()
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+        run: |
+          find data -size +95M -print -delete
+          cd data && git init -q -b map-${{ matrix.name }}
+          git config user.name "anole-watch-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "${{ matrix.name }} (run ${GITHUB_RUN_ID})"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" map-${{ matrix.name }}

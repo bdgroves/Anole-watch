@@ -1,0 +1,26 @@
+name: 3D map, the sea
+
+on:
+  push: {branches: [map-work], paths: [".github/workflows/map-sea.yml", "src/fetch_sea.py"]}
+
+permissions:
+  contents: write
+
+jobs:
+  sea:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: {fail-fast: false, matrix: {col: [0, 1, 2, 3, 4], half: [0, 1]}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy rasterio scipy && mkdir -p data && python -u src/fetch_sea.py ${{ matrix.col }} ${{ matrix.half }} 2>&1 | tee data/sea-${{ matrix.col }}-${{ matrix.half }}.log
+      - name: Push to a side branch
+        if: always()
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+        run: |
+          cd data && git init -q -b map-seb-${{ matrix.col }}-${{ matrix.half }}
+          git config user.name "anole-watch-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "sea ${{ matrix.col }}-${{ matrix.half }}"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" map-seb-${{ matrix.col }}-${{ matrix.half }}

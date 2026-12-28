@@ -1,0 +1,24 @@
+name: 3D map, photos
+
+on:
+  push: {branches: [map-work], paths: [".github/workflows/map-fix.yml", "src/fetch_photos.py"]}
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: {fail-fast: false, matrix: {name: [photos]}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p data && set -o pipefail && timeout 1200 python3 -u src/fetch_${{ matrix.name }}.py 2>&1 | tee data/${{ matrix.name }}.log
+      - name: Push to a side branch
+        if: always()
+        env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+        run: |
+          cd data && git init -q -b map-${{ matrix.name }}
+          git config user.name "anole-watch-bot"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -q -m "${{ matrix.name }} (run ${GITHUB_RUN_ID})"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" map-${{ matrix.name }}
