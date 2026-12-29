@@ -69,10 +69,13 @@ dialog h2{font:700 34px/1.05 var(--display);margin:0 0 12px}dialog h3{font-weigh
 #card{top:auto;bottom:0;left:0;right:0;width:auto;max-height:43vh;border-radius:16px 16px 0 0;padding:12px 16px 18px;font-size:16px}#card h2{font-size:26px;margin-top:10px}#places{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}#places button{flex:none}
 #tools{left:10px;right:10px;bottom:calc(var(--card,43vh) + 8px);max-width:none;padding:7px 10px;gap:6px 8px}#tools label{flex:1 1 100%;order:5}#tools button{min-height:38px;padding:3px 12px}
 .explore #sea,#sea{left:50%;top:66px}.explore #sea{font-size:15px}}
+/* the small © in the corner */
+.cr{position:fixed;right:clamp(12px,3vw,40px);bottom:3px;z-index:1;font-size:10px;line-height:1.2;color:#fff;opacity:.62;text-shadow:0 0 3px #000b;pointer-events:none;user-select:none;-webkit-user-select:none}
 </style>
 </head>
 <body class="intro">
 <div id="gl" tabindex="0" role="application" aria-label="3D view of the Guadeloupe islands" aria-describedby="keys"></div>
+<span class="cr" aria-hidden="true">© Brooks Groves</span>
 <p id="keys" class="sr">Space plays or pauses. Left and right arrows skip ten seconds. Drag to look around. In Explore, arrow keys orbit and plus and minus zoom.</p>
 <div id="shade"></div>
 <div id="labels" aria-hidden="true"></div>
@@ -110,6 +113,7 @@ dialog h2{font:700 34px/1.05 var(--display);margin:0 0 12px}dialog h3{font-weigh
 <h3>Credits</h3>
 <p>Terrain, trees, buildings and photos: IGN (LiDAR HD, RGE ALTI, BD TOPO, BD ORTHO), Open Licence 2.0. Seafloor: Shom, 2018, <a href="https://doi.org/10.17183/MNT_ANTS100m_HOMONIM_WGS84">HOMONIM bathymetry</a>. Sea color: contains modified Copernicus Sentinel data, 2021 to 2026. Places: © OpenStreetMap contributors. Lizard photos: Wolfgang Ahlmer, Jean Meunier and Sylvain Montagner, CC BY 4.0. Lizard descriptions: J. D. Lazell, 1964. Drawn with three.js.</p>
 <p>This is a fan’s map. It isn’t connected with Death in Paradise, Red Planet Pictures or the BBC.</p>
+<p>© 2026 Brooks Groves · <a href="https://brooksgroves.com/about.html#using-my-maps">Using my maps</a></p>
 <!--/ABOUT--><button type="button" class="btn" id="ab-x">Close</button></dialog>
 <script src="vendor/three.min.js"></script>
 <script src="lizard.js?v=3"></script>
